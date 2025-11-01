@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MGNREGA Performance | मनरेगा प्रदर्शन</title>
+    <!-- Load Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Use Inter font family -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f7;
+            overflow-x: hidden;
+        }
+        
+        .metric-card {
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        .metric-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+        }
+        /* Custom styles for simplicity and high contrast */
+        
+        .status-green {
+            background-color: #d1fae5;
+            color: #065f46;
+        }
+        
+        .status-red {
+            background-color: #fee2e2;
+            color: #991b1b;
+        }
+        
+        .status-blue {
+            background-color: #dbeafe;
+            color: #1e40af;
+        }
+        
+        .status-yellow {
+            background-color: #fef3c7;
+            color: #92400e;
+        }
+        /* Animation for loading state */
+        
+        .loading-pulse {
+            animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        
+        @keyframes pulse {
+            0%,
+            100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.5;
+            }
+        }
+        /* Responsive Chart container */
+        
+        .chart-container {
+            width: 100%;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+    </style>
+</head>
+
+<body class="p-4 sm:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl sm:text-4xl font-extrabold text-blue-800">
+                MGNREGA Performance <br>
+                <span class="text-xl text-gray-600 font-normal">मनरेगा प्रदर्शन</span>
+            </h1>
+            <p class="text-lg text-gray-600 mt-1">
+                See how your district is performing in providing jobs. <br>
+                <span class="text-base text-gray-500">देखिए आपका ज़िला रोज़गार देने में कैसा प्रदर्शन कर रहा है।</span>
+            </p>
+        </header>
+
+        <!-- Geo-Location Status (Now requires a button click) -->
+        <div id="location-status" class="mb-6 p-4 text-center rounded-xl shadow-xl bg-blue-50 border-4 border-blue-400">
+            <h2 class="text-lg font-bold text-blue-700 mb-2">
+                Automatic District Detection (GPS)
+            </h2>
+            <div class="text-sm font-medium text-gray-700 flex items-center justify-center mb-3">
+                <svg id="geo-icon" class="w-6 h-6 mr-3 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.828 0l-4.243-4.243m-4.243 2.828a9 9 0 1111.314 0z"></path>
+                </svg>
+                <span id="geo-message">Click the button to find your district using GPS.</span>
+                <span id="geo-message-hindi" class="ml-2 text-blue-600 font-semibold">ज़िला खोजने के लिए बटन पर क्लिक करें।</span>
+            </div>
+
+            <button onclick="detectUserDistrict()" id="detect-button" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg shadow-md transition duration-150 ease-in-out disabled:opacity-50">
+                Detect My District (GPS) | मेरा ज़िला खोजें
+            </button>
+        </div>
+
+        <!-- District Selector and Controls -->
+        <div class="bg-white p-6 rounded-xl shadow-lg mb-8 border-t-4 border-blue-600">
+            <label for="district-select" class="block text-xl font-semibold text-gray-800 mb-2">
+                1. Select Your District (Uttar Pradesh) <br>
+                <span class="text-base font-normal text-gray-500">1. अपना ज़िला चुनें (उत्तर प्रदेश)</span>
+            </label>
+            <select id="district-select" class="w-full p-3 border border-gray-300 rounded-lg text-lg focus:ring-blue-500 focus:border-blue-500" onchange="loadDistrictData()">
+                <option value="" disabled selected>Select a District | एक ज़िला चुनें</option>
+                <!-- Options will be populated by JavaScript -->
+            </select>
+        </div>
+
+        <!-- Loading/Error State -->
+        <div id="loading-spinner" class="text-center p-12 hidden">
+            <div class="animate-spin rounded-full h-12 w-12 border-b-4 border-blue-500 mx-auto"></div>
+            <p class="mt-4 text-gray-600">Loading and Caching Data... <br> <span class="text-blue-600">डेटा लोड हो रहा है और सुरक्षित रखा जा रहा है।</span></p>
+        </div>
+
+        <div id="error-message" class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative hidden mb-4" role="alert">
+            <strong class="font-bold">Data Error! डेटा त्रुटि!</strong>
+            <span class="block sm:inline" id="error-text">Could not load data. Please check your connection or try again.</span>
+        </div>
+
+        <!-- Dashboard Content -->
+        <div id="dashboard-content" class="space-y-8 hidden">
+            <h2 class="text-2xl font-bold text-gray-800 border-b pb-2 mb-4">
+                Current Performance (Monthly) <br>
+                <span class="text-xl font-normal text-gray-500">वर्तमान प्रदर्शन (मासिक)</span>
+            </h2>
+
+            <!-- Metric Cards (Large, Simple Visuals) -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+                <!-- Card 1: Jobs Provided (Progress) -->
+                <div class="metric-card p-6 rounded-xl shadow-lg bg-white" id="card-jobs">
+                    <div class="flex items-center mb-4">
+                        <svg class="w-8 h-8 text-blue-600 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-1.049-8.745-2.745M21 13.255v4.245a2 2 0 01-2 2H5a2 2 0 01-2-2v-4.245m8-2.11L12 12m0 0l-2.736-2.736"></path>
+                        </svg>
+                        <h3 class="text-xl font-bold text-gray-700">Jobs Provided (100 Days) <br><span class="text-sm font-normal text-gray-500">रोज़गार प्रदान किए गए (100 दिन)</span></h3>
+                    </div>
+                    <div class="text-4xl font-extrabold" id="jobs-achieved">--</div>
+                    <p class="text-gray-500 mb-4">of <span id="jobs-target">--</span> Target Families <br><span class="text-sm text-gray-400">लक्ष्य परिवारों में से</span></p>
+                    <div class="h-3 rounded-full bg-gray-200">
+                        <div id="jobs-progress" class="h-3 rounded-full" style="width: 0%;"></div>
+                    </div>
+                    <p class="mt-2 text-base font-semibold" id="jobs-status">--</p>
+                    <p class="mt-1 text-sm text-gray-600" id="jobs-status-hindi">--</p>
+                </div>
+
+                <!-- Card 2: Wage Delay (Time-to-Pay) -->
+                <div class="metric-card p-6 rounded-xl shadow-lg bg-white" id="card-delay">
+                    <div class="flex items-center mb-4">
+                        <svg class="w-8 h-8 text-yellow-600 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <h3 class="text-xl font-bold text-gray-700">Money Paid on Time (Avg. Delay) <br><span class="text-sm font-normal text-gray-500">समय पर भुगतान किया गया पैसा (औसत देरी)</span></h3>
+                    </div>
+                    <div class="text-4xl font-extrabold" id="delay-days">--</div>
+                    <p class="text-gray-500 mb-4">Average days delay after work completion.<br><span class="text-sm text-gray-400">काम पूरा होने के बाद औसत देरी के दिन।</span></p>
+                    <p class="mt-2 text-xl font-semibold rounded-lg p-2 text-center" id="delay-status">--</p>
+                    <p class="mt-1 text-base text-gray-700 font-semibold text-center" id="delay-status-hindi">--</p>
+                </div>
+
+                <!-- Card 3: Women's Participation -->
+                <div class="metric-card p-6 rounded-xl shadow-lg bg-white" id="card-women">
+                    <div class="flex items-center mb-4">
+                        <svg class="w-8 h-8 text-pink-600 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H9a1 1 0 01-1-1v-1a4 4 0 014-4h.334C15.952 16.324 17 19.348 17 21H15z"></path>
+                        </svg>
+                        <h3 class="text-xl font-bold text-gray-700">Women's Involvement <br><span class="text-sm font-normal text-gray-500">महिलाओं की भागीदारी</span></h3>
+                    </div>
+                    <div class="text-4xl font-extrabold" id="women-percent">--%</div>
+                    <p class="text-gray-500 mb-4">Percentage of total workers. <br><span class="text-sm text-gray-400">कुल श्रमिकों का प्रतिशत।</span></p>
+                    <div class="h-3 rounded-full bg-gray-200">
+                        <div id="women-progress" class="h-3 rounded-full bg-pink-500" style="width: 0%;"></div>
+                    </div>
+                    <p class="mt-2 text-sm font-semibold text-pink-700" id="women-target">Target is 33% (one-third) | <span class="text-gray-700">लक्ष्य 33% (एक तिहाई) है</span></p>
+                </div>
+
+                <!-- Card 4: Fund Utilization -->
+                <div class="metric-card p-6 rounded-xl shadow-lg bg-white" id="card-funds">
+                    <div class="flex items-center mb-4">
+                        <svg class="w-8 h-8 text-green-600 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m4 0h6m-6 0h-2m2 0v2m0-2h6m6 6v-3m0 3h-6m6 0a3 3 0 01-6 0h6z"></path>
+                        </svg>
+                        <h3 class="text-xl font-bold text-gray-700">Money Used (Utilization) <br><span class="text-sm font-normal text-gray-500">उपयोग किया गया पैसा (उपयोगिता)</span></h3>
+                    </div>
+                    <div class="text-4xl font-extrabold" id="funds-percent">--%</div>
+                    <p class="text-gray-500 mb-4">Percentage of allocated funds utilized.<br><span class="text-sm text-gray-400">आवंटित धन का उपयोग प्रतिशत।</span></p>
+                    <div class="h-3 rounded-full bg-gray-200">
+                        <div id="funds-progress" class="h-3 rounded-full bg-green-500" style="width: 0%;"></div>
+                    </div>
+                    <p class="mt-2 text-sm font-semibold" id="funds-status">--</p>
+                    <p class="mt-1 text-sm text-gray-700" id="funds-status-hindi">--</p>
+                </div>
+            </div>
+
+            <!-- Historical Trends (Simple Bar/Line Chart Placeholder) -->
+            <div class="bg-white p-6 rounded-xl shadow-lg mt-8 border-t-4 border-gray-400">
+                <h2 class="text-2xl font-bold text-gray-800 mb-4">
+                    2. Past 6-Month Trend (Jobs Given) <br>
+                    <span class="text-xl font-normal text-gray-500">पिछले 6 महीनों का रुझान (दिए गए रोज़गार)</span>
+                </h2>
+                <div class="chart-container overflow-x-auto">
+                    <div id="historical-chart" class="flex justify-between items-end h-48 py-2 border-l border-b border-gray-300">
+                        <!-- Chart bars populated by JS -->
+                        <div class="text-center w-1/6 text-sm text-gray-500">No Data</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Compare Districts (Simple Table) -->
+            <div class="bg-white p-6 rounded-xl shadow-lg mt-8 border-t-4 border-gray-400">
+                <h2 class="text-2xl font-bold text-gray-800 mb-4">
+                    3. Compare with Other Districts <br>
+                    <span class="text-xl font-normal text-gray-500">अन्य जिलों से तुलना करें</span>
+                </h2>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">District | ज़िला</th>
+                                <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Jobs Achieved % | रोज़गार उपलब्धि %</th>
+                                <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Avg. Delay (Days) | औसत देरी (दिन)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="comparison-table-body" class="bg-white divide-y divide-gray-200">
+                            <!-- Comparison rows populated by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+
+        <footer class="text-center mt-12 text-sm text-gray-500">
+            Data simulated for demonstration. All numbers are illustrative. Caching is active for 4 hours. <br>
+            <span class="text-gray-400">यह डेटा केवल प्रदर्शन के लिए है। सभी संख्याएं उदाहरण मात्र हैं। डेटा 4 घंटे के लिए सुरक्षित रखा जाता है।</span>
+        </footer>
+    </div>
+</body>
+<script src="app.js"></script>
+
+</html>
